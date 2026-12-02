@@ -13,7 +13,16 @@ const createRestaurant =
 
       const {
         name,
-        address
+        address,
+        cuisine,
+        cuisines,
+        description,
+        image,
+        rating,
+        priceForTwo,
+        deliveryTime,
+        offer,
+        isPureVeg
       } = req.body;
 
 
@@ -31,7 +40,16 @@ const createRestaurant =
       const restaurant =
         await Restaurant.create({
           name,
-          address
+          address,
+          cuisine,
+          cuisines,
+          description,
+          image,
+          rating,
+          priceForTwo,
+          deliveryTime,
+          offer,
+          isPureVeg
         });
 
 

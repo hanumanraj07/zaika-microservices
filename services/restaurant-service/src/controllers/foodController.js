@@ -20,7 +20,12 @@ const createFood =
 
       const {
         name,
-        price
+        price,
+        category,
+        description,
+        image,
+        isVeg,
+        isBestseller
       } = req.body;
 
 
@@ -55,7 +60,12 @@ const createFood =
         await Food.create({
           restaurantId,
           name,
-          price
+          price,
+          category,
+          description,
+          image,
+          isVeg,
+          isBestseller
         });
 
 

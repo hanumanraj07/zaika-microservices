@@ -45,6 +45,14 @@ app.use(
   })
 );
 
+app.use(
+  createProxyMiddleware({
+    pathFilter: "/api/riders",
+    target: process.env.DELIVERY_SERVICE_URL || "http://localhost:5003",
+    changeOrigin: true
+  })
+);
+
 const PORT = process.env.PORT || 4000;
 
 app.listen(PORT, () => {

@@ -4,7 +4,8 @@
   "main": "src/server.js",
   "scripts": {
     "dev": "node --watch src/server.js",
-    "start": "node src/server.js"
+    "start": "node src/server.js",
+    "seed:demo": "node scripts/seed-demo-data.js"
   },
   "dependencies": {
     "amqplib": "^0.10.9",

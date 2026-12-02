@@ -23,6 +23,37 @@ const foodSchema =
         type: Number,
         required: true,
         min: 0
+      },
+
+      category: {
+        type: String,
+        default: "Menu"
+      },
+
+      description: {
+        type: String,
+        default: ""
+      },
+
+      image: {
+        type: String,
+        default: ""
+      },
+
+      isVeg: {
+        type: Boolean,
+        default: true
+      },
+
+      isBestseller: {
+        type: Boolean,
+        default: false
+      },
+
+      seedKey: {
+        type: String,
+        unique: true,
+        sparse: true
       }
     },
 
@@ -31,6 +62,7 @@ const foodSchema =
     }
   );
 
+foodSchema.index({ restaurantId: 1, category: 1 });
 
 module.exports =
   mongoose.model(
