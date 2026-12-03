@@ -1,38 +1,14 @@
-const express = require("express");
-
-const auth =
-  require("../middleware/auth");
-
-const {
-  createOrder,
-  getOrders,
-  getOrderById,
-  cancelOrder
-} = require("../controllers/orderController");
-
-const router =
-  express.Router();
-
-router.use(auth);
-
-router.post(
-  "/",
-  createOrder
-);
-
-router.get(
-  "/",
-  getOrders
-);
-
-router.get(
-  "/:id",
-  getOrderById
-);
-
-router.patch(
-  "/:id/cancel",
-  cancelOrder
-);
-
+const router = require('express').Router();
+const auth = require('../middleware/auth');
+const {roles,fail} = require('@zaika/platform');
+const c = require('../controllers/orderController');
+router.use(auth,roles('customer','restaurant','rider','admin'));
+router.post('/',roles('customer'),c.createOrder);
+router.get('/',c.getOrders);
+router.get('/available',roles('rider'),c.available);
+router.param('id',(req,res,next,id) => { if (!/^\d+$/.test(id) || Number(id)>2147483647) throw fail(400,'Invalid order ID'); next(); });
+router.get('/:id',c.getOrderById);
+router.patch('/:id/status',c.transition);
+router.patch('/:id/cancel',roles('customer'),(req,res,next) => { req.body.status='CANCELLED'; next(); },c.transition);
+router.post('/:id/claim',roles('rider'),c.claim);
 module.exports = router;

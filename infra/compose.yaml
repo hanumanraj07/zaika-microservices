@@ -1,0 +1,91 @@
+name: zaika
+x-app: &app
+  image: zaika-app:local
+  build:
+    context: ..
+    dockerfile: infra/Dockerfile
+  restart: unless-stopped
+  init: true
+  environment: &env
+    NODE_ENV: production
+    JWT_SECRET: ${ZAIKA_JWT_SECRET:?Run npm run stack:up}
+    WEB_ORIGIN: http://localhost:4000,http://localhost:5173
+    USER_ORDER_SERVICE_URL: http://orders:5001
+    RESTAURANT_SERVICE_URL: http://restaurants:5002
+    DELIVERY_SERVICE_URL: http://delivery:5003
+    DATABASE_URL: postgres://zaika:${ZAIKA_DB_PASSWORD}@postgres:5432/zaika
+    MONGO_URI: mongodb://mongo:27017/zaika_restaurants
+    RABBITMQ_URL: amqp://zaika:${ZAIKA_BROKER_PASSWORD}@rabbitmq:5672
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: zaika
+      POSTGRES_PASSWORD: ${ZAIKA_DB_PASSWORD}
+      POSTGRES_DB: zaika
+    volumes: [postgres-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U zaika]
+      interval: 5s
+      retries: 20
+  mongo:
+    image: mongo:7
+    volumes: [mongo-data:/data/db]
+    healthcheck:
+      test: [CMD, mongosh, --quiet, --eval, "db.adminCommand('ping').ok"]
+      interval: 5s
+      retries: 20
+  rabbitmq:
+    image: rabbitmq:4-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: zaika
+      RABBITMQ_DEFAULT_PASS: ${ZAIKA_BROKER_PASSWORD}
+    volumes: [rabbit-data:/var/lib/rabbitmq]
+    healthcheck:
+      test: [CMD, rabbitmq-diagnostics, -q, ping]
+      interval: 10s
+      retries: 20
+  orders:
+    <<: *app
+    command: [node, services/user-order-service/src/server.js]
+    depends_on:
+      postgres: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://localhost:5001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      retries: 20
+  restaurants:
+    <<: *app
+    command: [node, services/restaurant-service/src/server.js]
+    depends_on:
+      mongo: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://localhost:5002/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      retries: 20
+  delivery:
+    <<: *app
+    command: [node, services/delivery-service/src/server.js]
+    depends_on:
+      mongo: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://localhost:5003/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      retries: 20
+  gateway:
+    <<: *app
+    command: [node, apps/api-gateway/src/server.js]
+    ports: ["127.0.0.1:4000:4000"]
+    depends_on:
+      orders: {condition: service_healthy}
+      restaurants: {condition: service_healthy}
+      delivery: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://localhost:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      retries: 20
+volumes:
+  postgres-data:
+  mongo-data:
+  rabbit-data:

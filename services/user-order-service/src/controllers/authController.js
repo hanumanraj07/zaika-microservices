@@ -1,184 +1,27 @@
-const bcrypt = require("bcryptjs");
-
-const jwt = require("jsonwebtoken");
-
-const {
-  pool
-} = require("../config/db");
-
-
-// REGISTER
-const register = async (
-  req,
-  res
-) => {
-  try {
-    const {
-      name,
-      email,
-      password
-    } = req.body;
-
-    if (
-      !name ||
-      !email ||
-      !password
-    ) {
-      return res.status(400).json({
-        message:
-          "Name, email and password are required"
-      });
-    }
-
-    const existingUser =
-      await pool.query(
-        `
-        SELECT id
-        FROM users
-        WHERE email = $1
-        `,
-        [email]
-      );
-
-    if (
-      existingUser.rows.length > 0
-    ) {
-      return res.status(409).json({
-        message:
-          "Email already registered"
-      });
-    }
-
-    const hashedPassword =
-      await bcrypt.hash(
-        password,
-        10
-      );
-
-    const result =
-      await pool.query(
-        `
-        INSERT INTO users
-        (name, email, password)
-
-        VALUES
-        ($1, $2, $3)
-
-        RETURNING
-        id,
-        name,
-        email,
-        created_at
-        `,
-        [
-          name,
-          email,
-          hashedPassword
-        ]
-      );
-
-    res.status(201).json({
-      message:
-        "User registered successfully",
-
-      user:
-        result.rows[0]
-    });
-
-  } catch (error) {
-    console.error(error);
-
-    res.status(500).json({
-      message: "Server error"
-    });
-  }
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
+const { pool } = require('../config/db');
+const { fail } = require('@zaika/platform');
+function credentials(body) {
+ const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+ if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 150 || typeof body.password !== 'string' || body.password.length < 10 || Buffer.byteLength(body.password) > 72) throw fail(400, 'Enter a valid email and a password of 10–72 bytes');
+ return { email, password: body.password };
+}
+exports.register = async (req, res) => {
+ const { email, password } = credentials(req.body);
+ const { role = 'customer' } = req.body;
+ const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
+ if (!name || name.length > 100 || !['customer', 'restaurant', 'rider'].includes(role)) throw fail(400, 'Enter your name and choose a valid account type');
+ try {
+  const { rows } = await pool.query('INSERT INTO users(name,email,password,role,approved) VALUES($1,$2,$3,$4,$5) RETURNING id,name,email,role,approved', [name,email,await bcrypt.hash(password,12),role,role === 'customer']);
+  res.status(201).json({ user: rows[0] });
+ } catch (err) { if (err.code === '23505') throw fail(409, 'Email already registered'); throw err; }
 };
-
-
-// LOGIN
-const login = async (
-  req,
-  res
-) => {
-  try {
-    const {
-      email,
-      password
-    } = req.body;
-
-    if (!email || !password) {
-      return res.status(400).json({
-        message:
-          "Email and password are required"
-      });
-    }
-
-    const result =
-      await pool.query(
-        `
-        SELECT *
-        FROM users
-        WHERE email = $1
-        `,
-        [email]
-      );
-
-    if (
-      result.rows.length === 0
-    ) {
-      return res.status(401).json({
-        message:
-          "Invalid email or password"
-      });
-    }
-
-    const user =
-      result.rows[0];
-
-    const passwordMatch =
-      await bcrypt.compare(
-        password,
-        user.password
-      );
-
-    if (!passwordMatch) {
-      return res.status(401).json({
-        message:
-          "Invalid email or password"
-      });
-    }
-
-    const token =
-      jwt.sign(
-        {
-          id: user.id,
-          email: user.email
-        },
-
-        process.env.JWT_SECRET,
-
-        {
-          expiresIn: "1d"
-        }
-      );
-
-    res.json({
-      message:
-        "Login successful",
-
-      token
-    });
-
-  } catch (error) {
-    console.error(error);
-
-    res.status(500).json({
-      message: "Server error"
-    });
-  }
-};
-
-module.exports = {
-  register,
-  login
+exports.login = async (req, res) => {
+ const { email, password } = credentials(req.body);
+ const { rows } = await pool.query('SELECT * FROM users WHERE email=$1', [email]);
+ const user = rows[0];
+ if (!user || !(await bcrypt.compare(password, user.password))) throw fail(401, 'Invalid email or password');
+ const token = jwt.sign({ id: user.id }, process.env.JWT_SECRET, { algorithm:'HS256',expiresIn:'2h',issuer:'zaika',audience:'zaika-api' });
+ delete user.password; res.json({ token,user });
 };

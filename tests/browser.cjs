@@ -1,0 +1,56 @@
+const { chromium } = require('@playwright/test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+process.loadEnvFile('.env.demo');
+async function run() {
+  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const page = await context.newPage(); const failures = [];
+  page.on('pageerror', err => failures.push(err.message));
+  await page.goto('http://localhost:4000');
+  await page.getByRole('heading', { name: /A little craving/ }).waitFor();
+  await page.locator('.restaurant-card').first().waitFor();
+  await page.evaluate(async () => { const images = [...document.images]; images.forEach(img => { img.loading = 'eager'; }); await Promise.all(images.map(img => img.decode().catch(() => {}))); });
+  fs.mkdirSync('artifacts', { recursive: true });
+  await page.screenshot({ path: 'artifacts/zaika-desktop.png', fullPage: true });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  await page.getByRole('button', { name: 'Log in', exact: true }).click();
+  await page.getByLabel('Email address').fill('customer@zaika.test');
+  await page.getByLabel('Password', { exact: true }).fill(process.env.DEMO_PASSWORD);
+  await page.locator('.auth-submit').click();
+  await page.getByRole('button', { name: 'My orders', exact: true }).waitFor();
+  await page.locator('.restaurant-image-button').first().click();
+  await page.locator('.add-button').first().click();
+  await page.getByRole('button', { name: /Open cart/ }).click();
+  await page.getByPlaceholder('Enter your delivery address').fill('Browser test, C-Scheme, Jaipur 302001');
+  await page.getByRole('button', { name: 'Place order · COD' }).click();
+  await page.getByRole('heading', { name: 'Your orders', exact: true }).waitFor();
+  await page.locator('.order-card').first().waitFor();
+  await page.screenshot({ path: 'artifacts/zaika-orders.png', fullPage: true });
+  await page.getByRole('button', { name: 'Cancel before acceptance', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  for (const role of ['restaurant', 'rider', 'admin']) {
+    await page.getByRole('button', { name: 'Log in', exact: true }).click();
+    await page.getByLabel('Email address').fill(`${role}@zaika.test`);
+    await page.getByLabel('Password', { exact: true }).fill(process.env.DEMO_PASSWORD);
+    await page.locator('.auth-submit').click();
+    await page.locator('.workspace-main').waitFor();
+    await page.getByText('Loading orders…', { exact: true }).waitFor({ state: 'hidden' });
+    if (role === 'admin') await page.getByRole('button', { name: 'Partner approvals', exact: true }).click();
+    await page.screenshot({ path: `artifacts/zaika-${role}.png`, fullPage: true });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: 'artifacts/zaika-mobile.png', fullPage: true });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  await page.getByRole('button', { name: 'Sign up', exact: true }).click();
+  await page.getByRole('dialog').waitFor();
+  await page.screenshot({ path: 'artifacts/zaika-mobile-signup.png' });
+  await page.keyboard.press('Escape');
+  assert.equal(await page.getByRole('dialog').count(), 0);
+  assert.deepEqual(failures, []);
+  await browser.close();
+  console.log('PASS: desktop/mobile rendering, customer login/checkout/cancel, three role workspaces, dialog keyboard dismissal, no horizontal overflow or browser exceptions.');
+}
+run().catch(err => { console.error(err); process.exit(1); });

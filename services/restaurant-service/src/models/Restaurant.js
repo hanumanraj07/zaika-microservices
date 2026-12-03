@@ -4,6 +4,8 @@ const mongoose =
 const restaurantSchema =
   new mongoose.Schema(
     {
+      ownerId: { type: Number, index: true },
+      isOpen: { type: Boolean, default: true },
       name: {
         type: String,
         required: true,

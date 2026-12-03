@@ -4,6 +4,7 @@ const mongoose =
 const foodSchema =
   new mongoose.Schema(
     {
+      available: { type: Boolean, default: true },
       restaurantId: {
         type:
           mongoose.Schema.Types.ObjectId,

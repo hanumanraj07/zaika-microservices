@@ -1,0 +1,20 @@
+name: Zaika checks
+on: [push, pull_request]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run stack:up
+      - run: npm run seed:local
+      - run: npm run test:integration
+      - if: always()
+        run: npm run stack:down

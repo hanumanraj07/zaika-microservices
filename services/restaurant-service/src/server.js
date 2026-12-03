@@ -1,107 +1,16 @@
-require("dotenv").config();
-
-const express =
-  require("express");
-
-const cors =
-  require("cors");
-
-const connectDB =
-  require("./config/db");
-
-const {
-  connectRabbitMQ
-} =
-  require("./rabbitmq/connection");
-
-const startConsumer =
-  require("./rabbitmq/consumer");
-
-
-const restaurantRoutes =
-  require("./routes/restaurantRoutes");
-
-const foodRoutes =
-  require("./routes/foodRoutes");
-
-
-const app =
-  express();
-
-
-app.use(cors());
-
-app.use(
-  express.json()
-);
-
-
-app.get(
-  "/health",
-  (req, res) => {
-
-    res.json({
-      service:
-        "restaurant-service",
-
-      status:
-        "OK"
-    });
-
-  }
-);
-
-
-app.use(
-  "/api/restaurants",
-  restaurantRoutes
-);
-
-
-app.use(
-  "/api/restaurants",
-  foodRoutes
-);
-
-
-const PORT =
-  process.env.PORT ||
-  5002;
-
-
-const startServer =
-  async () => {
-
-    try {
-
-      await connectDB();
-
-      await connectRabbitMQ();
-
-      startConsumer();
-
-
-      app.listen(
-        PORT,
-        () => {
-
-          console.log(
-            `Restaurant Service running on port ${PORT}`
-          );
-
-        }
-      );
-
-    } catch (error) {
-
-      console.error(
-        "Failed to start Restaurant Service:",
-        error.message
-      );
-
-      process.exit(1);
-    }
-  };
-
-
-startServer();
+require('dotenv').config({path:require('node:path').resolve(__dirname,'../.env')});
+const express=require('express');
+const mongoose=require('mongoose');
+const {security,errors}=require('@zaika/platform');
+const app=express(); security(app); app.use(express.json({limit:'100kb'}));
+app.get('/health',(req,res)=>res.status(mongoose.connection.readyState===1?200:503).json({service:'zaika-restaurants',status:mongoose.connection.readyState===1?'OK':'unavailable'}));
+app.use('/api/restaurants',require('./routes/restaurantRoutes')); errors(app);
+async function start(){
+ await mongoose.connect(process.env.MONGO_URI);
+ const stopInbox=require('./rabbitmq/inbox').start();
+ const server=app.listen(process.env.PORT||5002,()=>console.log('Zaika restaurant service ready'));
+ const shutdown=()=>{stopInbox();server.close(()=>mongoose.disconnect().then(()=>process.exit(0)));};
+ process.on('SIGTERM',shutdown); process.on('SIGINT',shutdown);
+}
+if(require.main===module) start().catch(err=>{console.error(err.message);process.exit(1);});
+module.exports=app;

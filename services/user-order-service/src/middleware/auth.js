@@ -1,35 +1,8 @@
-const jwt = require("jsonwebtoken");
-
-const auth = (req, res, next) => {
-  const authHeader =
-    req.headers.authorization;
-
-  if (
-    !authHeader ||
-    !authHeader.startsWith("Bearer ")
-  ) {
-    return res.status(401).json({
-      message: "Authentication required"
-    });
-  }
-
-  const token =
-    authHeader.split(" ")[1];
-
-  try {
-    const decoded = jwt.verify(
-      token,
-      process.env.JWT_SECRET
-    );
-
-    req.user = decoded;
-
-    next();
-  } catch (error) {
-    return res.status(401).json({
-      message: "Invalid or expired token"
-    });
-  }
+const { tokenUser, fail } = require('@zaika/platform');
+const { pool } = require('../config/db');
+module.exports = async (req, res, next) => {
+ const token = tokenUser(req);
+ const { rows } = await pool.query('SELECT id,name,email,role,approved FROM users WHERE id=$1', [token.id]);
+ if (!rows[0]) throw fail(401, 'Account no longer exists');
+ req.user = rows[0]; next();
 };
-
-module.exports = auth;

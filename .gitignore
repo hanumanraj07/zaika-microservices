@@ -1,3 +1,9 @@
 node_modules/
+dist/
 .env
-frontend/dist/
+.env.*
+!.env.example
+*.log
+artifacts/
+playwright-report/
+test-results/
